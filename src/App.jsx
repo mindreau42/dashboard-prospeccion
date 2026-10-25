@@ -252,7 +252,11 @@ export default function App() {
   useEffect(() => {
     // 1. Fetch persistent server state — hidratación segura: el servidor nunca pisa datos del cliente si el cliente tiene más registros
     fetch('/api/state')
-      .then(res => res.json())
+      .then(res => {
+        const et = res.headers.get('ETag');
+        if (et) lastEtagRef.current = et;
+        return res.json();
+      })
       .then(serverState => {
         if (!serverState || typeof serverState !== 'object') return;
 
@@ -511,7 +515,8 @@ export default function App() {
 
   useEffect(() => {
     // 1. Force full sync on mount (fetches Sheets + server state)
-    performLiveSync(true);
+    // Sincronización pasiva inicial (no forzar Sheets si el servidor ya tiene datos)
+    performLiveSync(false);
 
     // 2. Control inteligente de actividad (Ahorro de horas en Render Free)
     // Si la pestaña está oculta o el usuario inactivo por > 15 min, pausar pings para que Render entre en reposo

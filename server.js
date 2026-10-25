@@ -257,6 +257,19 @@ let _memoryCache = null;
 let _memoryCacheTime = 0;
 const MEMORY_CACHE_TTL = 5 * 60 * 1000; // 5 minutos
 
+// ── THROTTLE DE GUARDADO EN SUPABASE ──
+// Evita subir datos pesados a Supabase en cada poll/guardado. Solo sube si:
+// a) Cambió la cantidad de registros (datos nuevos reales), o
+// b) Han pasado más de SUPABASE_SAVE_MIN_INTERVAL ms desde el último guardado
+let _lastSupabaseSave = 0;
+let _lastSupabaseCounts = { groups: 0, callers: 0, organico: 0, closer: 0, admin: 0 };
+const SUPABASE_SAVE_MIN_INTERVAL = 3 * 60 * 1000; // mínimo 3 minutos entre guardados a Supabase
+
+// ── CACHÉ DE ARCHIVOS ESTÁTICOS PRE-COMPRIMIDOS ──
+// Almacena en memoria la versión GZIP de los archivos JS/CSS más pesados
+// para no re-comprimir en cada request (ahorra CPU y latencia)
+const _gzipFileCache = new Map(); // filePath → { gzipped, etag, mtime }
+
 function getCachedState() {
   if (_memoryCache && (Date.now() - _memoryCacheTime) < MEMORY_CACHE_TTL) {
     return _memoryCache;
@@ -272,6 +285,42 @@ function setCachedState(state) {
 function invalidateCache() {
   _memoryCache = null;
   _memoryCacheTime = 0;
+}
+
+function getRecordCounts(state) {
+  let groups = 0;
+  if (state.groupsData) {
+    for (const g of Object.values(state.groupsData)) {
+      groups += (g?.records?.length || 0);
+    }
+  }
+  let callers = 0;
+  if (state.callersData) {
+    for (const c of Object.values(state.callersData)) {
+      callers += (c?.callerRecords?.length || 0);
+    }
+  }
+  return {
+    groups,
+    callers,
+    organico: state.organicoData?.records?.length || 0,
+    closer: state.closerData?.reports?.length || 0,
+    admin: state.adminReports?.length || 0
+  };
+}
+
+function shouldSaveToSupabase(newCounts) {
+  const now = Date.now();
+  const elapsed = now - _lastSupabaseSave;
+  // Guardar si: hubo cambio en cantidad de registros O ya pasaron 3 minutos
+  const recordsChanged = (
+    newCounts.groups   !== _lastSupabaseCounts.groups   ||
+    newCounts.callers  !== _lastSupabaseCounts.callers  ||
+    newCounts.organico !== _lastSupabaseCounts.organico ||
+    newCounts.closer   !== _lastSupabaseCounts.closer   ||
+    newCounts.admin    !== _lastSupabaseCounts.admin
+  );
+  return recordsChanged || elapsed > SUPABASE_SAVE_MIN_INTERVAL;
 }
 
 function readLocalDb() {
@@ -430,40 +479,40 @@ async function savePersistedState(incoming) {
   // Actualizar caché en memoria con el estado más reciente
   setCachedState(merged);
 
-  // Respaldo asíncrono y resiliente en Supabase
+  // Respaldo asíncrono y resiliente en Supabase — con throttle inteligente
+  // Solo sube a Supabase si hubo cambio real en registros o pasaron 3 min
   if (isSupabaseConfigured) {
-    const groupsWithFallback = {
-      ...merged.groupsData,
-      _organicoData: merged.organicoData,
-      _closerData: merged.closerData
-    };
+    const newCounts = getRecordCounts(merged);
+    if (shouldSaveToSupabase(newCounts)) {
+      _lastSupabaseSave = Date.now();
+      _lastSupabaseCounts = newCounts;
 
-    // 1. Respaldo garantizado usando las columnas activas
-    const fallbackPayload = {
-      id: 'main_state',
-      groups_data: groupsWithFallback,
-      callers_data: merged.callersData,
-      admin_reports: merged.adminReports || [],
-      users_data: merged.users || [],
-      updated_at: new Date().toISOString()
-    };
+      const groupsWithFallback = {
+        ...merged.groupsData,
+        _organicoData: merged.organicoData,
+        _closerData: merged.closerData
+      };
 
-    supabaseFetch('/app_state', {
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates',
-      body: JSON.stringify(fallbackPayload)
-    }).catch(() => {});
-
-    // 2. Intento con columnas dedicadas organico_data y closer_data si ya fueron añadidas a Supabase
-    supabaseFetch('/app_state', {
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates',
-      body: JSON.stringify({
-        ...fallbackPayload,
+      // UN SOLO POST con todos los datos (incluye columnas dedicadas si ya existen en Supabase)
+      // Usamos upsert (resolution=merge-duplicates) para insert+update en un solo request
+      const upsertPayload = {
+        id: 'main_state',
+        groups_data: groupsWithFallback,
+        callers_data: merged.callersData,
+        admin_reports: merged.adminReports || [],
+        users_data: merged.users || [],
         organico_data: merged.organicoData,
-        closer_data: merged.closerData
-      })
-    }).catch(() => {});
+        closer_data: merged.closerData,
+        updated_at: new Date().toISOString()
+      };
+
+      supabaseFetch('/app_state', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates',
+        body: JSON.stringify(upsertPayload)
+      }).catch(() => {});
+    }
+    // else: sin cambios, omitir upload a Supabase (ahorra ancho de banda)
   }
 
   return merged;
@@ -643,9 +692,10 @@ const server = http.createServer(async (req, res) => {
       req.on('end', async () => {
         try {
           const incoming = JSON.parse(body || '{}');
-          const saved = await savePersistedState(incoming);
+          await savePersistedState(incoming);
+          // Respuesta mínima: no reenviar el estado completo (ahorra ~3.8 MB por guardado)
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, state: saved }));
+          res.end(JSON.stringify({ ok: true }));
         } catch (err) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: err.message }));
@@ -655,7 +705,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // ── ARCHIVOS ESTÁTICOS DE LA SPA (CON GZIP) ──
+  // ── ARCHIVOS ESTÁTICOS DE LA SPA (CON GZIP + CACHÉ PRE-COMPRIMIDO) ──
   let cleanPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   let filePath = path.normalize(path.join(DIST_DIR, cleanPath));
 
@@ -671,15 +721,40 @@ const server = http.createServer(async (req, res) => {
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const compressible = ['.html', '.js', '.css', '.json', '.svg'].includes(ext);
+  const acceptEncoding = req.headers['accept-encoding'] || '';
+  const canGzip = compressible && acceptEncoding.includes('gzip');
 
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
+  // Para archivos JS/CSS con cache inmutable (tienen hash en el nombre), usamos caché en memoria
+  // para no re-comprimir con GZIP en cada request
+  const isImmutable = ['.js', '.css', '.woff2'].includes(ext) && !cleanPath.includes('index.html');
+
+  const sendResponse = (content, headers) => {
+    res.writeHead(200, headers);
+    res.end(content);
+  };
+
+  fs.stat(filePath, (statErr, stats) => {
+    if (statErr) {
       res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end('Error al leer recurso.');
       return;
     }
 
-    const headers = { 'Content-Type': contentType };
+    const mtime = stats.mtimeMs;
+    const etagValue = `"${stats.size}-${mtime}"`;
+
+    // ETag para todos los archivos estáticos — permite 304 sin re-descargar
+    if (req.headers['if-none-match'] === etagValue) {
+      res.writeHead(304, { 'ETag': etagValue });
+      res.end();
+      return;
+    }
+
+    const headers = {
+      'Content-Type': contentType,
+      'ETag': etagValue
+    };
 
     if (ext === '.html') {
       headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
@@ -689,24 +764,43 @@ const server = http.createServer(async (req, res) => {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';
     }
 
-    // Compresión GZIP automática
-    const acceptEncoding = req.headers['accept-encoding'] || '';
-    const compressible = ['.html', '.js', '.css', '.json', '.svg'].includes(ext);
+    if (canGzip) {
+      // Verificar si tenemos versión gzip en caché y el archivo no cambió
+      const cached = _gzipFileCache.get(filePath);
+      if (isImmutable && cached && cached.mtime === mtime) {
+        headers['Content-Encoding'] = 'gzip';
+        sendResponse(cached.gzipped, headers);
+        return;
+      }
 
-    if (compressible && acceptEncoding.includes('gzip')) {
-      headers['Content-Encoding'] = 'gzip';
-      zlib.gzip(content, (zErr, gzipped) => {
-        if (!zErr && gzipped) {
-          res.writeHead(200, headers);
-          res.end(gzipped);
-        } else {
-          res.writeHead(200, headers);
-          res.end(content);
+      // Leer y comprimir; guardar en caché si es archivo inmutable
+      fs.readFile(filePath, (err, content) => {
+        if (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain' });
+          res.end('Error al leer recurso.');
+          return;
         }
+        zlib.gzip(content, { level: 6 }, (zErr, gzipped) => {
+          if (!zErr && gzipped) {
+            if (isImmutable) {
+              _gzipFileCache.set(filePath, { gzipped, mtime });
+            }
+            headers['Content-Encoding'] = 'gzip';
+            sendResponse(gzipped, headers);
+          } else {
+            sendResponse(content, headers);
+          }
+        });
       });
     } else {
-      res.writeHead(200, headers);
-      res.end(content);
+      fs.readFile(filePath, (err, content) => {
+        if (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain' });
+          res.end('Error al leer recurso.');
+          return;
+        }
+        sendResponse(content, headers);
+      });
     }
   });
 });
