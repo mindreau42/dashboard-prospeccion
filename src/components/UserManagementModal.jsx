@@ -816,7 +816,7 @@ export default function UserManagementModal({
                           {u.fullName || '—'}
                         </td>
                         <td style={{ textAlign: 'left', color: '#2563eb', fontWeight: 700, padding: '10px 14px' }}>
-                          @{u.username}
+                          {u.username}
                         </td>
                         <td style={{ textAlign: 'left', padding: '10px 14px' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -1218,7 +1218,7 @@ export default function UserManagementModal({
                     Editar Usuario
                   </h4>
                   <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                    Modificando cuenta: <strong style={{ color: '#60a5fa' }}>@{editModalUser.username}</strong>
+                    Modificando cuenta: <strong style={{ color: '#60a5fa' }}>{editModalUser.username}</strong>
                   </div>
                 </div>
               </div>

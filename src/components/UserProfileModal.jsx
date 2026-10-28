@@ -177,7 +177,7 @@ export default function UserProfileModal({
               />
 
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b' }}>
-                <span>Usuario: <strong style={{ color: '#0f172a' }}>@{userSession?.username}</strong></span>
+                <span>Usuario: <strong style={{ color: '#0f172a' }}>{userSession?.username}</strong></span>
                 {userSession?.group && (
                   <span style={{ color: '#059669', fontWeight: 700 }}>● {userSession.group}</span>
                 )}
