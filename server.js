@@ -418,7 +418,7 @@ async function getPersistedState() {
         organicoData: (localDb.organicoData?.records?.length || 0) > (supabaseState.organicoData?.records?.length || 0) ? localDb.organicoData : supabaseState.organicoData,
         closerData: (localDb.closerData?.reports?.length || 0) > (supabaseState.closerData?.reports?.length || 0) ? localDb.closerData : supabaseState.closerData,
         adminReports: (localDb.adminReports?.length || 0) > (supabaseState.adminReports?.length || 0) ? localDb.adminReports : supabaseState.adminReports,
-        users: (localDb.users?.length || 0) > (supabaseState.users?.length || 0) ? localDb.users : (supabaseState.users || localDb.users)
+        users: supabaseState.users || localDb.users  // Supabase es siempre la fuente de verdad para usuarios
       };
       writeLocalDb(result);
     } else {
@@ -480,10 +480,11 @@ async function savePersistedState(incoming) {
   setCachedState(merged);
 
   // Respaldo asíncrono y resiliente en Supabase — con throttle inteligente
-  // Solo sube a Supabase si hubo cambio real en registros o pasaron 3 min
+  // Solo sube a Supabase si hubo cambio real en registros, cambio en usuarios o pasaron 3 min
   if (isSupabaseConfigured) {
     const newCounts = getRecordCounts(merged);
-    if (shouldSaveToSupabase(newCounts)) {
+    const usersChanged = incoming.users !== undefined;
+    if (usersChanged || shouldSaveToSupabase(newCounts)) {
       _lastSupabaseSave = Date.now();
       _lastSupabaseCounts = newCounts;
 
@@ -506,11 +507,13 @@ async function savePersistedState(incoming) {
         updated_at: new Date().toISOString()
       };
 
-      supabaseFetch('/app_state', {
-        method: 'POST',
-        prefer: 'resolution=merge-duplicates',
-        body: JSON.stringify(upsertPayload)
-      }).catch(() => {});
+      try {
+        await supabaseFetch('/app_state', {
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates',
+          body: JSON.stringify(upsertPayload)
+        });
+      } catch (_) {}
     }
     // else: sin cambios, omitir upload a Supabase (ahorra ancho de banda)
   }
