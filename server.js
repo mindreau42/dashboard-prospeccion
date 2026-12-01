@@ -33,6 +33,7 @@ const DB_FILE = path.join(__dirname, 'server_data.json');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://onikxoecnkswznbrxkhn.supabase.co').trim().replace(/\/+$/, '');
 const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9uaWt4b2Vjbmtzd3puYnJ4a2huIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NzkyNjQ3OCwiZXhwIjoyMTAzNTAyNDc4fQ.MObgF2VSPVPP77MR6istaZmfjiyB3a5XtzCnGeUho-4').trim();
+const SUPABASE_STATE_ID = (process.env.SUPABASE_STATE_ID || 'prospeccion_neooma_state').trim();
 
 const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
@@ -380,7 +381,7 @@ async function getPersistedState() {
   let supabaseState = null;
   if (isSupabaseConfigured) {
     try {
-      const data = await supabaseFetch('/app_state?id=eq.main_state&select=*');
+      const data = await supabaseFetch(`/app_state?id=eq.${encodeURIComponent(SUPABASE_STATE_ID)}&select=*`);
       if (data && Array.isArray(data) && data.length > 0) {
         const row = data[0];
         const rawUsers = Array.isArray(row.users_data) && row.users_data.length > 0 ? row.users_data : undefined;
@@ -494,16 +495,14 @@ async function savePersistedState(incoming) {
         _closerData: merged.closerData
       };
 
-      // UN SOLO POST con todos los datos (incluye columnas dedicadas si ya existen en Supabase)
+      // UN SOLO POST con las columnas garantizadas de app_state (_organicoData y _closerData van dentro de groups_data)
       // Usamos upsert (resolution=merge-duplicates) para insert+update en un solo request
       const upsertPayload = {
-        id: 'main_state',
+        id: SUPABASE_STATE_ID,
         groups_data: groupsWithFallback,
         callers_data: merged.callersData,
         admin_reports: merged.adminReports || [],
         users_data: merged.users || [],
-        organico_data: merged.organicoData,
-        closer_data: merged.closerData,
         updated_at: new Date().toISOString()
       };
 
