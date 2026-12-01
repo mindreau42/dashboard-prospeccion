@@ -1,5 +1,8 @@
 import React from 'react';
+import packageJson from '../../package.json';
 import neoomaLogo from '../assets/logo-neooma.png';
+
+const APP_VERSION = `v${packageJson.version}`;
 import {
   FileSpreadsheet, Link2, Trash2,
   Sparkles, TrendingUp, Trophy, CalendarCheck, Database, Layers,
@@ -56,7 +59,7 @@ export default function Header({
                 fontSize: '11px',
                 letterSpacing: '0.02em'
               }}>
-                v3.5.0
+                {APP_VERSION}
               </span>
             </div>
             <p style={{ margin: 0, fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>

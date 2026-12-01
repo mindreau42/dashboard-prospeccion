@@ -34,7 +34,7 @@ import {
   initializeAntiTamperShield
 } from './utils/security';
 import {
-  Mail, AlertTriangle, Trash2, Database, UploadCloud,
+  AlertTriangle, Trash2, Database, UploadCloud,
   Eye, EyeOff, Filter, ChevronDown, ChevronUp,
   RotateCcw, Layers, ShieldAlert, ShieldCheck, CheckCircle2, X, Sparkles
 } from 'lucide-react';
@@ -203,7 +203,6 @@ export default function App() {
   });
 
   // ── Modals State ──
-  const [isAdminNoticeDismissed, setIsAdminNoticeDismissed] = useState(false);
   const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
   const [isGoogleSheetsModalOpen, setIsGoogleSheetsModalOpen] = useState(false);
   const [isUserManagementOpen, setIsUserManagementOpen] = useState(false);
@@ -1143,99 +1142,6 @@ export default function App() {
         setAdminChannelFilter={setAdminChannelFilter}
         hasActiveSheet={Boolean(adminSheetUrl || (currentSession?.group && groupsData[currentSession.group]?.url) || currentSession?.role === 'caller')}
       />
-
-      {/* Aviso exclusivo para el Administrador (Soporte Técnico) */}
-      {role === 'admin' && !isAdminNoticeDismissed && (
-        <div style={{
-          maxWidth: '1380px',
-          margin: '12px auto 4px auto',
-          padding: '0 20px',
-          boxSizing: 'border-box'
-        }}>
-          <div style={{
-            background: 'linear-gradient(90deg, #eff6ff 0%, #f8fafc 100%)',
-            border: '1px solid #bfdbfe',
-            borderLeft: '4px solid #2563eb',
-            borderRadius: '10px',
-            padding: '12px 18px',
-            boxShadow: '0 2px 8px -2px rgba(37, 99, 235, 0.08)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            fontSize: '13px',
-            color: '#1e293b',
-            lineHeight: '1.45'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: 0 }}>
-              <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '8px',
-                background: '#dbeafe',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}>
-                <Mail size={18} />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px', flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, color: '#1e3a8a', fontSize: '13px' }}>
-                    Aviso de Soporte Técnico (Canal Administrativo)
-                  </span>
-                  <span style={{
-                    background: '#dbeafe',
-                    color: '#1e40af',
-                    fontSize: '10.5px',
-                    fontWeight: 700,
-                    padding: '1px 7px',
-                    borderRadius: '12px'
-                  }}>
-                    Canal Oficial de Contacto
-                  </span>
-                </div>
-                <p style={{ margin: 0, color: '#334155', fontSize: '12.5px' }}>
-                  Estimado Administrador: Actualmente estamos experimentando inconvenientes técnicos temporales en nuestra línea telefónica. Para cualquier consulta, requerimiento urgente o soporte del sistema, por favor contáctenos directamente a través de nuestro correo oficial:{' '}
-                  <a
-                    href="mailto:dashboardempresarial@gmail.com"
-                    style={{
-                      color: '#2563eb',
-                      fontWeight: 800,
-                      textDecoration: 'none',
-                      borderBottom: '1px solid #93c5fd'
-                    }}
-                  >
-                    dashboardempresarial@gmail.com
-                  </a>
-                  . Nuestro equipo técnico le responderá a la mayor brevedad posible mientras completamos la restauración del servicio telefónico.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsAdminNoticeDismissed(true)}
-              title="Ocultar aviso"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#64748b',
-                cursor: 'pointer',
-                padding: '6px',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
-      )}
 
 
 
