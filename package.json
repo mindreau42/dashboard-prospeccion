@@ -1,13 +1,14 @@
 {
   "name": "dashboard-gestion-operativa",
   "private": true,
-  "version": "3.5.0",
+  "version": "3.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5185",
     "build": "vite build",
     "start": "node server.js",
-    "serve": "node server.js"
+    "serve": "node server.js",
+    "bump": "node -e \"const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.version.split('.').map(Number);v[2]++;p.version=v.join('.');fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');console.log('Nueva version:',p.version);\""
   },
   "dependencies": {
     "chart.js": "^4.4.1",
