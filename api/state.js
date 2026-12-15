@@ -1,5 +1,6 @@
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://onikxoecnkswznbrxkhn.supabase.co').trim().replace(/\/+$/, '');
 const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9uaWt4b2Vjbmtzd3puYnJ4a2huIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NzkyNjQ3OCwiZXhwIjoyMTAzNTAyNDc4fQ.MObgF2VSPVPP77MR6istaZmfjiyB3a5XtzCnGeUho-4').trim();
+const SUPABASE_STATE_ID = (process.env.SUPABASE_STATE_ID || 'prospeccion_neooma_state').trim();
 
 const DEFAULT_SERVER_STATE = {
   groupsData: {
@@ -63,7 +64,7 @@ async function supabaseFetch(endpoint, options = {}) {
 }
 
 async function getPersistedState() {
-  const data = await supabaseFetch('/app_state?id=eq.main_state&select=*');
+  const data = await supabaseFetch(`/app_state?id=eq.${encodeURIComponent(SUPABASE_STATE_ID)}&select=*`);
   if (data && Array.isArray(data) && data.length > 0) {
     const row = data[0];
     return {
@@ -124,7 +125,7 @@ async function savePersistedState(incoming) {
     method: 'POST',
     prefer: 'resolution=merge-duplicates',
     body: JSON.stringify({
-      id: 'main_state',
+      id: SUPABASE_STATE_ID,
       groups_data: lightGroups,
       callers_data: lightCallers,
       admin_reports: [],

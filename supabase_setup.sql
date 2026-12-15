@@ -6,7 +6,7 @@
 
 -- 1. TABLA: app_state (Guarda todo el estado del dashboard: grupos, callers, reportes y usuarios)
 CREATE TABLE IF NOT EXISTS app_state (
-    id TEXT PRIMARY KEY DEFAULT 'main_state',
+    id TEXT PRIMARY KEY DEFAULT 'prospeccion_neooma_state',
     groups_data JSONB NOT NULL DEFAULT '{}'::jsonb,
     callers_data JSONB NOT NULL DEFAULT '{}'::jsonb,
     admin_reports JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -52,15 +52,19 @@ ALTER TABLE app_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dashboard_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE active_sessions ENABLE ROW LEVEL SECURITY;
 
--- Políticas de acceso para backend
-CREATE POLICY "Permitir todo al backend state" ON app_state FOR ALL USING (true);
-CREATE POLICY "Permitir todo al backend users" ON dashboard_users FOR ALL USING (true);
-CREATE POLICY "Permitir todo al backend sessions" ON active_sessions FOR ALL USING (true);
+-- Políticas de acceso exclusivas para service_role (bloquea acceso público anon)
+DROP POLICY IF EXISTS "Permitir todo al backend state" ON app_state;
+DROP POLICY IF EXISTS "Permitir todo al backend users" ON dashboard_users;
+DROP POLICY IF EXISTS "Permitir todo al backend sessions" ON active_sessions;
+
+CREATE POLICY "Solo backend state" ON app_state FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Solo backend users" ON dashboard_users FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Solo backend sessions" ON active_sessions FOR ALL TO service_role USING (true) WITH CHECK (true);
 
 -- Insertar estado inicial si no existe
 INSERT INTO app_state (id, groups_data, callers_data, admin_reports)
 VALUES (
-    'main_state',
+    'prospeccion_neooma_state',
     '{
       "Setters Aspirantes": {
         "records": [],
