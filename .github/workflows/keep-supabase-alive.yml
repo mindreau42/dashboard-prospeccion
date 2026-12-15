@@ -1,0 +1,40 @@
+name: Mantener Supabase Activo (Anti-Pausa)
+
+on:
+  schedule:
+    # Ejecuta cada 3 días a las 08:00 UTC (Supabase Free pausa tras 7 días de inactividad)
+    - cron: '0 8 */3 * *'
+  # Permite ejecutarlo manualmente desde la pestaña "Actions" en GitHub
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar estado ligero en Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_STATE_ID: ${{ secrets.SUPABASE_STATE_ID }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Faltan los secrets SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY en GitHub (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+          STATE_ID="${SUPABASE_STATE_ID:-prospeccion_neooma_state}"
+          CLEAN_URL="${SUPABASE_URL%/}"
+
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            "${CLEAN_URL}/rest/v1/app_state?id=eq.${STATE_ID}&select=id,updated_at" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+
+          echo "Respuesta HTTP de Supabase: ${HTTP_STATUS}"
+
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            echo "Supabase activo correctamente para el estado '${STATE_ID}'."
+          else
+            echo "::error::No se pudo hacer ping a Supabase (HTTP ${HTTP_STATUS})."
+            exit 1
+          fi
