@@ -2,8 +2,8 @@ name: Mantener Supabase Activo (Anti-Pausa)
 
 on:
   schedule:
-    # Ejecuta cada 3 días a las 08:00 UTC (Supabase Free pausa tras 7 días de inactividad)
-    - cron: '0 8 */3 * *'
+    # Ejecuta todos los días a las 08:00 UTC (genera escritura real diaria para evitar pausa de 7 días)
+    - cron: '0 8 * * *'
   # Permite ejecutarlo manualmente desde la pestaña "Actions" en GitHub
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Consultar estado ligero en Supabase
+      - name: Registrar actividad real en Supabase
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -24,17 +24,28 @@ jobs:
 
           STATE_ID="${SUPABASE_STATE_ID:-prospeccion_neooma_state}"
           CLEAN_URL="${SUPABASE_URL%/}"
+          NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            "${CLEAN_URL}/rest/v1/app_state?id=eq.${STATE_ID}&select=id,updated_at" \
-            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+          # Compatible con claves legacy JWT (eyJ...) y nuevas Secret keys (sb_secret_...)
+          if [[ "$SUPABASE_SERVICE_ROLE_KEY" == sb_secret_* ]]; then
+            AUTH_ARGS=(-H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}")
+          else
+            AUTH_ARGS=(-H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+          fi
 
-          echo "Respuesta HTTP de Supabase: ${HTTP_STATUS}"
+          # Escritura ligera real (PATCH updated_at) para que Supabase cuente actividad efectiva en PostgreSQL
+          HTTP_STATUS=$(curl -s -o /tmp/supa_resp.txt -w "%{http_code}" \
+            -X PATCH "${CLEAN_URL}/rest/v1/app_state?id=eq.${STATE_ID}" \
+            "${AUTH_ARGS[@]}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            -d "{\"updated_at\":\"${NOW_ISO}\"}")
+
+          echo "Respuesta HTTP de Supabase: ${HTTP_STATUS} (${NOW_ISO})"
 
           if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
-            echo "Supabase activo correctamente para el estado '${STATE_ID}'."
+            echo "Actividad registrada correctamente en '${STATE_ID}'."
           else
-            echo "::error::No se pudo hacer ping a Supabase (HTTP ${HTTP_STATUS})."
+            echo "::error::Fallo al registrar actividad en Supabase (HTTP ${HTTP_STATUS}). Detalle: $(cat /tmp/supa_resp.txt)"
             exit 1
           fi
